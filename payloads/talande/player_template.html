@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Den talande samlingen</title>
+<style>
+:root{--bg:#f4efe6;--fg:#1d1b18;--mut:#6b655c;--acc:#c8442f;--card:#fffaf2;--line:#d9d0c2}
+@media (prefers-color-scheme:dark){:root{--bg:#171513;--fg:#efe9df;--mut:#a39b8f;--acc:#ff7a5c;--card:#211e1b;--line:#3a352f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 Georgia,"Times New Roman",serif}
+main{max-width:780px;margin:0 auto;padding:20px 16px 40px}
+h1{font:600 22px/1.2 system-ui,sans-serif;margin:0 0 4px}
+p.sub,#status,label{font-family:system-ui,sans-serif}
+p.sub{color:var(--mut);margin:0 0 14px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+button,select,input{font:14px system-ui,sans-serif;color:var(--fg)}
+button{padding:9px 13px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+label{font-size:13px;color:var(--mut);display:flex;gap:5px;align-items:center}
+select,input{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+input[type=number]{width:58px}
+select#book{max-width:100%}
+#text{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 18px;height:52vh;overflow:auto}
+#text p{margin:.7em 0;cursor:pointer}
+#text p.h{font-weight:bold}
+#text p.on{background:color-mix(in srgb,var(--acc) 18%,transparent);border-radius:4px}
+#text span.on{background:var(--acc);color:#fff;border-radius:3px}
+canvas{width:100%;height:90px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;display:block}
+#status{color:var(--mut);font-size:13px;min-height:1.4em}
+details{font-family:system-ui,sans-serif;font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>Den talande samlingen</h1>
+<p class="sub">Från kassett: texterna och en svensk talmotor (eSpeak-ng). Rösten skapas här och nu och spelas som "talande piano" i en sinusbank, eller på en FM-1 via MIDI. Klicka på ett stycke för att börja läsa där.</p>
+<div class="row"><select id="book"></select></div>
+<div class="row">
+  <button class="primary" id="play" disabled>▶ Läs (sinusbank)</button>
+  <button id="midi" disabled>Läs på FM-1</button>
+  <button id="raw" disabled>Rå röst</button>
+  <button id="stop" disabled>■ Stopp</button>
+</div>
+<details><summary>Röst och ljud</summary>
+<div class="row" style="margin-top:8px">
+  <label>Röst <input type="text" id="voice" value="sv+m1" size="8"></label>
+  <label>Tempo <input type="number" id="rate" value="120"></label>
+  <label>Tonhöjd <input type="number" id="pitch" value="35"></label>
+  <label>Ordpaus <input type="number" id="gap" value="3"></label>
+  <label>Ram ms <input type="number" id="hop" value="20"></label>
+  <label>Toner <input type="number" id="notes" value="16"></label>
+</div></details>
+<canvas id="roll" width="1400" height="180"></canvas>
+<div id="text"></div>
+<div id="status">Laddar talmotorn …</div>
+</main>
+<script id="library" type="application/json">__LIBRARY_JSON__</script>
+<script>__ESPEAK_JS__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const status = m => $("status").textContent = m;
+const LO = 36, HI = 108, NB = HI - LO + 1, FLOOR = 40;
+const VEL = [16, 32, 48, 64, 80, 96, 112, 127], DB = [-38.8, -28.6, -21.5, -15.8, -10.9, -6.8, -3.0, 0];
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+// ---- library on tape ----
+const LIB = JSON.parse($("library").textContent);
+LIB.books.forEach((b, i) => { const o = document.createElement("option"); o.value = i;
+  o.textContent = b.title + (b.author ? " · " + b.author : ""); $("book").appendChild(o); });
+let book = 0, paras = [];
+const centre = (p, smooth) => { const box = $("text"); box.scrollTo({top: p.offsetTop - box.clientHeight / 2 + p.offsetHeight / 2, behavior: smooth ? "smooth" : "auto"}); };
+const splitSents = t => (t.match(/[^.!?…]+[.!?…]*["»”]?\s*/g) || [t]).map(s => s.trim()).filter(Boolean);
+function showBook(i) {
+  stop(); book = i; $("book").value = i; store.set("tk_book", i);
+  const box = $("text"); box.textContent = "";
+  paras = LIB.books[i].paras.map((t, j) => { const p = document.createElement("p");
+    if (t.length < 70 && !/[.!?]$/.test(t)) p.className = "h";
+    p.textContent = t; p.onclick = () => speak("sine", j); box.appendChild(p); return p; });
+  const at = +store.get("tk_pos_" + i) || 0; if (paras[at]) centre(paras[at], false);
+}
+$("book").onchange = e => showBook(+e.target.value);
+
+// ---- engine ----
+let M = null, SR = 22050;
+const cstr = s => { const b = new TextEncoder().encode(s + "\0"); const p = M._malloc(b.length); M.HEAPU8.set(b, p); return p; };
+function tts(text) {
+  const v = cstr($("voice").value); M._espeak_set_voice(v); M._free(v);
+  M._espeak_set_param(1, +$("rate").value);   // espeakRATE
+  M._espeak_set_param(3, +$("pitch").value);  // espeakPITCH
+  M._espeak_set_param(7, +$("gap").value);    // espeakWORDGAP (x10 ms), same as espeak-ng -g
+  const p = cstr(text); const n = M._espeak_synth_text(p); M._free(p);
+  const pcm = new Int16Array(M.HEAP16.buffer, M._espeak_get_pcm_buf(), n);
+  const x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = pcm[i] / 32768; return x;
+}
+
+// ---- speaking piano analysis (port of synth/src/fm1/speak.py analyse) ----
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const ur = re[i + k], ui = im[i + k], j = i + k + len / 2;
+        const vr = re[j] * cr - im[j] * ci, vi = re[j] * ci + im[j] * cr;
+        re[i + k] = ur + vr; im[i + k] = ui + vi; re[j] = ur - vr; im[j] = ui - vi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } }
+}
+const NFFT = 1 << 14;
+let BIN = null;
+function binMap(sr) {
+  BIN = new Int16Array(NFFT / 2 + 1);
+  for (let k = 0; k <= NFFT / 2; k++) {
+    const f = k * sr / NFFT; const m = 69 + 12 * Math.log2(f / 440);
+    const b = Math.round(m) - LO; BIN[k] = (f > 0 && b >= 0 && b < NB) ? b : -1;
+  }
+}
+function analyse(x, hopS, notes) {
+  if (!BIN) binMap(SR);
+  const win = Math.floor(0.05 * SR), h = Math.max(1, Math.floor(hopS * SR));
+  const hann = new Float32Array(win).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1)));
+  const E = [], re = new Float64Array(NFFT), im = new Float64Array(NFFT);
+  let top = 0;
+  for (let s = 0; s + win < x.length; s += h) {
+    re.fill(0); im.fill(0);
+    for (let i = 0; i < win; i++) re[i] = x[s + i] * hann[i];
+    fft(re, im);
+    const e = new Float64Array(NB);
+    for (let k = 0; k <= NFFT / 2; k++) if (BIN[k] >= 0) e[BIN[k]] += re[k] * re[k] + im[k] * im[k];
+    for (let b = 0; b < NB; b++) { e[b] = Math.sqrt(e[b]); if (e[b] > top) top = e[b]; }
+    E.push(e);
+  }
+  return E.map(e => {
+    const idx = [...e.keys()].sort((a, b) => e[b] - e[a]).slice(0, notes);
+    return idx.map(b => [b, e[b] / top]).filter(([, a]) => 20 * Math.log10(a + 1e-12) > -FLOOR);
+  });
+}
+const velOf = a => { const d = 20 * Math.log10(Math.max(a, 1e-6));
+  if (d <= DB[0]) return 16;
+  for (let i = 1; i < DB.length; i++) if (d <= DB[i]) return Math.round(VEL[i - 1] + (d - DB[i - 1]) / (DB[i] - DB[i - 1]) * (VEL[i] - VEL[i - 1]));
+  return 127; };
+
+// ---- piano roll ----
+const cv = $("roll"), g = cv.getContext("2d");
+function drawRoll(frames, cur) {
+  const W = cv.width, H = cv.height, n = Math.max(1, frames.length);
+  g.clearRect(0, 0, W, H);
+  const fg = getComputedStyle(document.documentElement).getPropertyValue("--fg");
+  g.fillStyle = fg;
+  frames.forEach((fr, k) => fr.forEach(([b, a]) => { g.globalAlpha = Math.min(1, a * 3);
+    g.fillRect(k / n * W, H - (b + 1) / NB * H, Math.max(1, W / n), H / NB); }));
+  g.globalAlpha = 1;
+  if (cur != null) { g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--acc"); g.fillRect(cur / n * W, 0, 2, H); }
+}
+
+// ---- outputs ----
+let ac = null, midiOut = null, stopped = true, timer = 0;
+async function audio() { if (!ac) ac = new AudioContext(); await ac.resume(); return ac; }
+function sineBank(frames, hopS, t0) {
+  const master = ac.createGain(); master.gain.value = 0.12; master.connect(ac.destination);
+  const osc = [];
+  for (let b = 0; b < NB; b++) { const o = ac.createOscillator(), gn = ac.createGain();
+    o.frequency.value = 440 * Math.pow(2, (LO + b - 69) / 12); gn.gain.setValueAtTime(0, t0);
+    o.connect(gn).connect(master); o.start(t0); osc.push([o, gn]); }
+  const lvl = new Float32Array(NB);
+  frames.forEach((fr, k) => { const nx = new Float32Array(NB); fr.forEach(([b, a]) => nx[b] = a);
+    for (let b = 0; b < NB; b++) if (nx[b] !== lvl[b]) {
+      osc[b][1].gain.setValueAtTime(lvl[b], t0 + k * hopS); osc[b][1].gain.linearRampToValueAtTime(nx[b], t0 + (k + 1) * hopS); lvl[b] = nx[b]; } });
+  const end = t0 + frames.length * hopS;
+  osc.forEach(([o, gn]) => { gn.gain.linearRampToValueAtTime(0, end + 0.03); o.stop(end + 0.05); });
+  return () => { try { master.disconnect(); } catch (e) {} };
+}
+function midiPlay(frames, hopS, t0ms) {   // as `fm1 speak`: retrigger every frame
+  let sounding = new Set();
+  frames.forEach((fr, k) => { const t = t0ms + k * hopS * 1000;
+    for (const n of sounding) midiOut.send([0x80, n, 0], t);
+    const want = new Set(); fr.forEach(([b, a]) => { midiOut.send([0x90, LO + b, velOf(a)], t); want.add(LO + b); });
+    sounding = want; });
+  const end = t0ms + frames.length * hopS * 1000;
+  for (const n of sounding) midiOut.send([0x80, n, 0], end);
+  return () => { midiOut.clear && midiOut.clear(); midiOut.send([0xB0, 123, 0]); };
+}
+function rawPlay(x, t0) { const buf = ac.createBuffer(1, x.length, SR); buf.copyToChannel(x, 0);
+  const s = ac.createBufferSource(); s.buffer = buf; s.connect(ac.destination); s.start(t0); return () => s.stop(); }
+
+
+async function speak(mode, from) {
+  stop(); stopped = false; $("stop").disabled = false;
+  if (from == null) from = +store.get("tk_pos_" + book) || 0;
+  if (mode !== "midi") await audio();
+  const hopS = +$("hop").value / 1000, notes = +$("notes").value;
+  for (let pi = from; pi < paras.length && !stopped; pi++) {
+    const p = paras[pi], text = LIB.books[book].paras[pi];
+    paras.forEach(e => e.classList.remove("on")); p.classList.add("on");
+    centre(p, true); store.set("tk_pos_" + book, pi);
+    const sents = splitSents(text);
+    p.textContent = ""; const spans = sents.map(s => { const e = document.createElement("span"); e.textContent = s + " "; p.appendChild(e); return e; });
+    for (let si = 0; si < sents.length && !stopped; si++) {
+      spans.forEach((e, j) => e.classList.toggle("on", j === si));
+      const x = tts(sents[si]);
+      const frames = analyse(x, hopS, notes);
+      const dur = mode === "raw" ? x.length / SR : frames.length * hopS;
+      let cancel, clock;
+      if (mode === "sine") { const t0 = ac.currentTime + 0.05; cancel = sineBank(frames, hopS, t0); clock = () => ac.currentTime - t0; }
+      else if (mode === "raw") { const t0 = ac.currentTime + 0.05; cancel = rawPlay(x, t0); clock = () => ac.currentTime - t0; }
+      else { const t0 = performance.now() + 60; cancel = midiPlay(frames, hopS, t0); clock = () => (performance.now() - t0) / 1000; }
+      status(`${LIB.books[book].title} · stycke ${pi + 1}/${paras.length}`);
+      await new Promise(res => { const tick = () => {
+        if (stopped) { cancel(); return res(); }
+        drawRoll(frames, Math.floor(clock() / hopS));
+        if (clock() >= dur + 0.08) return res(); timer = requestAnimationFrame(tick); }; tick(); });
+    }
+    p.textContent = text; p.classList.add("on");
+  }
+  if (!stopped) { stop(); status("Slut på boken."); }
+}
+function stop() { stopped = true; cancelAnimationFrame(timer); $("stop").disabled = true; }
+
+$("play").onclick = () => speak("sine");
+$("raw").onclick = () => speak("raw");
+$("stop").onclick = stop;
+$("midi").onclick = async () => {
+  if (!navigator.requestMIDIAccess) { status("Web MIDI saknas (använd Chrome/Edge)."); return; }
+  try { const acc = await navigator.requestMIDIAccess({sysex: true});
+    const outs = [...acc.outputs.values()]; midiOut = outs.find(o => /FM/i.test(o.name)) || outs[0];
+    if (!midiOut) { status("Ingen MIDI-utgång hittades."); return; }
+    midiOut.send(Uint8Array.from(atob("__SYX_B64__"), c => c.charCodeAt(0)));
+    midiOut.send([0xB0, 11, 127]);
+    speak("midi");
+  } catch (e) { status("MIDI-åtkomst nekades: " + e.message); }
+};
+
+showBook(Math.min(+store.get("tk_book") || 0, LIB.books.length - 1));
+espeakng().then(m => { M = m; SR = M._espeak_init(); binMap(SR);
+  ["play", "midi", "raw"].forEach(id => $(id).disabled = false);
+  status(`Talmotor klar (eSpeak-ng, svenska). ${LIB.books.length} verk på bandet.`); drawRoll([]); });
+</script>
+</body>
+</html>
