@@ -1,0 +1,10 @@
+{
+ "html": "/Users/magnus/repos/cassette-ai-talande/payloads/talande/dist/talande_samlingen.html",
+ "html_sha256": "0808d99423a051808eb82257b6ddd4ae7f4fee47e2a4bfd95cb000e12cb90224",
+ "packed_len": 1288104,
+ "wav": "/Users/magnus/repos/cassette-ai-talande/experiments/tape_v2/talande_ship/talande_master.wav",
+ "wav_minutes": 37.67,
+ "net_bps": 4910.294117647059,
+ "n_codewords": 8311,
+ "inband_crc": true
+}
