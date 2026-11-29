@@ -1,0 +1,159 @@
+{
+  "recording": "experiments/tape_v2/talande_ship/talande_master.wav",
+  "tape": "talande1",
+  "decoder": "m10doom3_decode (m10 stage A + bytes-returning x11 d2x rescue, armed)",
+  "verdict": "BYTE-EXACT",
+  "net_bps": 4910.294117647059,
+  "effective_bps": 15864.02610285769,
+  "payload_seconds": 2231.173333333333,
+  "decoded_html": "/Users/magnus/repos/cassette-ai-talande/experiments/tape_v2/doom_ship/doom3_decoded.html",
+  "ledger": {
+    "rs_attempts": 66488,
+    "crc_checks": 66488,
+    "crc_rejects": 0,
+    "crc_accepts": 66488
+  },
+  "false_accept_bound": 1.5480443835258484e-05,
+  "fa_within_budget": true,
+  "sync": {
+    "clock_ratio": 1.0,
+    "speed": 1.0,
+    "speed_offset": 0.0,
+    "chirp0_meas": 48000,
+    "chirp1_meas": 108411520,
+    "chirp0_nominal": 48000,
+    "expected_chirp0": 48000,
+    "expected_spacing": 108363520,
+    "measured_spacing": 108363520,
+    "resample_num": 1,
+    "resample_den": 1,
+    "align": 0
+  },
+  "sounder": {
+    "noise_floor_dbfs": -169.17668384259366,
+    "snr_db_median": 126.63001398046887,
+    "flutter_wrms_pct": 3.1909588500593426e-11
+  },
+  "payload": {
+    "name": "talande1_r6",
+    "kind": "dense2x_drop",
+    "tier": null,
+    "role": "talande-samlingen-text+tts",
+    "scheme": "D2X_P21_N256_sp2_drop1",
+    "phy": "D2X_P21_N256_sp2_drop1",
+    "status": "SHIP",
+    "forensic_only": false,
+    "llm_offset": 0,
+    "payload_bytes": 1288104,
+    "n_frames": 208,
+    "n_codewords": 8311,
+    "rs_n": 255,
+    "rs_k": 159,
+    "gross_bps": 7875.0,
+    "projected_net_bps": 4910.294117647059,
+    "section_net_bps": null,
+    "x_record": null,
+    "rs_codewords_failed": 0,
+    "miscorrected_cw": 0,
+    "byte_errors": 0,
+    "byte_exact": true,
+    "front_end_used": "hann256_skip0_ema0.7",
+    "best_single_branch": {
+      "branch": "hann256_skip0_ema0.7",
+      "cw_failed": 0
+    },
+    "erase_frac_used": 0.0,
+    "union_sources": [
+      "hann256_skip0_ema0.7"
+    ],
+    "rescued_cw": [],
+    "late_window": null,
+    "ladder": null,
+    "carrier_rank_worst_first": null,
+    "carrier_dispersion_deg": null,
+    "elapsed_s": 152.6,
+    "x11_rescue": null,
+    "x11_rescued": false,
+    "decoder_stage": "m10_stock",
+    "unpack_ok": true,
+    "orig_byte_exact": true,
+    "dist_file_match": true,
+    "pack_algo": "lzma",
+    "orig_len": 4424424,
+    "packed_len": 1288104,
+    "effective_bps": 15864.02610285769,
+    "branch_records": [
+      {
+        "branch": "hann256_skip0_ema0.7",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      },
+      {
+        "branch": "hann256_skip0_ema0.8",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      },
+      {
+        "branch": "hann256_skip0_ema0.6",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      },
+      {
+        "branch": "hann256_skip0_pll30",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      },
+      {
+        "branch": "hann256_skip0_pll45",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      },
+      {
+        "branch": "rect128_skip64_ema0.7",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      },
+      {
+        "branch": "rect128_skip64_pll30",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      },
+      {
+        "branch": "hann256_skip0_ema0.5",
+        "stage": "ensemble",
+        "cw_failed": 0,
+        "failed_idx": []
+      }
+    ],
+    "per_carrier_ser": [
+      0.74954,
+      0.75037,
+      0.75052,
+      0.74864,
+      0.75068,
+      0.74975,
+      0.74942,
+      0.75021,
+      0.75015,
+      0.75019,
+      0.74983,
+      0.75079,
+      0.74945,
+      0.75027,
+      0.74894,
+      0.74991,
+      0.74978,
+      0.74967,
+      0.74969,
+      0.74834,
+      0.74743
+    ]
+  }
+}

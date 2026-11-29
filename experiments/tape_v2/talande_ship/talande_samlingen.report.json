@@ -1,0 +1,37 @@
+{
+ "out": "/Users/magnus/repos/cassette-ai-talande/payloads/talande/dist/talande_samlingen.html",
+ "works": [
+  {
+   "title": "Gösta Berlings saga (1891)",
+   "paras": 3670,
+   "chars": 725906
+  },
+  {
+   "title": "Nils Holgerssons underbara resa genom Sverige (1906–07)",
+   "paras": 3147,
+   "chars": 1085790
+  },
+  {
+   "title": "Osynliga länkar (1894)",
+   "paras": 1684,
+   "chars": 460259
+  },
+  {
+   "title": "En herrgårdssägen (1899)",
+   "paras": 863,
+   "chars": 185284
+  },
+  {
+   "title": "Jerusalem (1901–02)",
+   "paras": 527,
+   "chars": 878347
+  }
+ ],
+ "raw_bytes": 4424424,
+ "xz_bytes": 1288088,
+ "engine_player_xz_bytes": 314628,
+ "text_xz_bytes_alone": 973676,
+ "tape_min_at_4910": 35.0,
+ "c90_side_budget_bytes": 1657125,
+ "fits_one_c90_side": true
+}

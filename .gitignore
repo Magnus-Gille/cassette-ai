@@ -271,3 +271,12 @@ experiments/tape_v2/diag_master.wav
 
 # Alt B-side album renders (feedback version; regen via alt/t*.py)
 experiments/tape_v2/bside_remix/sideB/alt/*.wav
+
+# --- Den talande samlingen (text + Swedish TTS), CASS-34 ---
+!payloads/talande/
+payloads/talande/*
+!payloads/talande/*.md
+!payloads/talande/*.py
+!payloads/talande/*.html
+!payloads/talande/*.syx
+experiments/tape_v2/talande_ship/*.wav
