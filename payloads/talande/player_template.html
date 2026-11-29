@@ -51,6 +51,7 @@ details{font-family:system-ui,sans-serif;font-size:13px;color:var(--mut)}
   <label>Ordpaus <input type="number" id="gap" value="3"></label>
   <label>Ram ms <input type="number" id="hop" value="20"></label>
   <label>Toner <input type="number" id="notes" value="16"></label>
+  <label>Läge <select id="mode"><option value="harm">övertoner</option><option value="piano">talande piano</option></select></label>
 </div></details>
 <canvas id="roll" width="1400" height="180"></canvas>
 <div id="text"></div>
@@ -140,6 +141,59 @@ function analyse(x, hopS, notes) {
     return idx.map(b => [b, e[b] / top]).filter(([, a]) => 20 * Math.log10(a + 1e-12) > -FLOOR);
   });
 }
+
+// ---- CASS-35 "övertoner": F0-locked harmonics, one pitch bend per frame (port of speech/tape/voicelab.py) ----
+function f0Track(x, hopS, fmin = 70, fmax = 300) {
+  const win = Math.floor(0.04 * SR), h = Math.floor(hopS * SR), n = Math.max(0, Math.floor((x.length - win) / h));
+  const w = new Float64Array(win).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1)));
+  const lo = Math.floor(SR / fmax), hi = Math.floor(SR / fmin);
+  const wac = new Float64Array(hi + 2);
+  for (let l = 0; l < hi + 2; l++) { let s = 0; for (let i = 0; i + l < win; i++) s += w[i] * w[i + l]; wac[l] = s; }
+  for (let l = hi + 1; l >= 0; l--) wac[l] /= wac[0];
+  const f0 = new Float64Array(n), fr = new Float64Array(win);
+  for (let k = 0; k < n; k++) {
+    let e = 0; for (let i = 0; i < win; i++) { fr[i] = x[k * h + i] * w[i]; e += fr[i] * fr[i]; }
+    if (e < 1e-6) continue;
+    const ac = l => { let s = 0; for (let i = 0; i + l < win; i++) s += fr[i] * fr[i + l]; return s / e / Math.max(wac[l], 1e-3); };
+    let best = lo, bv = -1; const vals = new Float64Array(hi + 2);
+    for (let l = lo - 1; l <= hi + 1; l++) vals[l] = ac(l);
+    for (let l = lo; l < hi; l++) if (vals[l] > bv) { bv = vals[l]; best = l; }
+    if (bv > 0.6) { const a = vals[best - 1], b = vals[best], c = vals[best + 1], den = a - 2 * b + c;
+      f0[k] = SR / (best + (den ? 0.5 * (a - c) / den : 0)); }
+  }
+  for (let k = 1; k < n - 1; k++) if (f0[k] && !f0[k - 1] && !f0[k + 1]) f0[k] = 0;
+  return f0;
+}
+function analyseHarm(x, hopS, notes) {
+  const base = analyse(x, hopS, notes), f0 = f0Track(x, hopS);
+  const win = Math.floor(0.05 * SR), h = Math.floor(hopS * SR), N = 4096;
+  const hann = new Float64Array(win).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1)));
+  const re = new Float64Array(N), im = new Float64Array(N), S = [];
+  let top = 0;
+  for (let k = 0; k < base.length; k++) {
+    re.fill(0); im.fill(0);
+    for (let i = 0; i < win && k * h + i < x.length; i++) re[i] = x[k * h + i] * hann[i];
+    fft(re, im);
+    const m = new Float64Array(N / 2 + 1);
+    for (let i = 0; i <= N / 2; i++) { m[i] = Math.hypot(re[i], im[i]); if (m[i] > top) top = m[i]; }
+    S.push(m);
+  }
+  const df = SR / N;
+  return base.map((fr, k) => {
+    if (!(k < f0.length && f0[k] > 0)) return fr;
+    const s0 = 69 + 12 * Math.log2(f0[k] / 440), bend = s0 - Math.round(s0), hs = [];
+    for (let j = 1; j * f0[k] <= 4186; j++) {
+      const note = Math.round(s0 + 12 * Math.log2(j)), b = note - LO;
+      if (b < 0 || b >= NB) continue;
+      const c = Math.round(j * f0[k] / df); let a = 0;
+      for (let i = Math.max(0, c - 2); i <= c + 2; i++) a = Math.max(a, S[k][i]);
+      hs.push([b, a / top]);
+    }
+    hs.sort((p, q) => q[1] - p[1]);
+    const out = hs.slice(0, notes).filter(([, a]) => 20 * Math.log10(a + 1e-12) > -FLOOR);
+    out.bend = bend; return out;
+  });
+}
 const velOf = a => { const d = 20 * Math.log10(Math.max(a, 1e-6));
   if (d <= DB[0]) return 16;
   for (let i = 1; i < DB.length; i++) if (d <= DB[i]) return Math.round(VEL[i - 1] + (d - DB[i - 1]) / (DB[i] - DB[i - 1]) * (VEL[i] - VEL[i - 1]));
@@ -167,27 +221,31 @@ function sineBank(frames, hopS, t0) {
   for (let b = 0; b < NB; b++) { const o = ac.createOscillator(), gn = ac.createGain();
     o.frequency.value = 440 * Math.pow(2, (LO + b - 69) / 12); gn.gain.setValueAtTime(0, t0);
     o.connect(gn).connect(master); o.start(t0); osc.push([o, gn]); }
-  const lvl = new Float32Array(NB);
-  frames.forEach((fr, k) => { const nx = new Float32Array(NB); fr.forEach(([b, a]) => nx[b] = a);
+  const lvl = new Float32Array(NB); let bend = 0;
+  frames.forEach((fr, k) => { const nb = fr.bend || 0;
+    if (nb !== bend) { for (let b = 0; b < NB; b++) osc[b][0].frequency.setValueAtTime(440 * Math.pow(2, (LO + b + nb - 69) / 12), t0 + k * hopS); bend = nb; }
+    const nx = new Float32Array(NB); fr.forEach(([b, a]) => nx[b] = a);
     for (let b = 0; b < NB; b++) if (nx[b] !== lvl[b]) {
       osc[b][1].gain.setValueAtTime(lvl[b], t0 + k * hopS); osc[b][1].gain.linearRampToValueAtTime(nx[b], t0 + (k + 1) * hopS); lvl[b] = nx[b]; } });
   const end = t0 + frames.length * hopS;
   osc.forEach(([o, gn]) => { gn.gain.linearRampToValueAtTime(0, end + 0.03); o.stop(end + 0.05); });
   return () => { try { master.disconnect(); } catch (e) {} };
 }
-function midiPlay(frames, hopS, t0ms) {   // as `fm1 speak`: retrigger every frame
-  let sounding = new Set();
+function midiPlay(frames, hopS, t0ms) {   // as `fm1 speak`: retrigger every frame (+ pitch bend in harmonic mode)
+  let sounding = new Set(), lastPw = -1;
   frames.forEach((fr, k) => { const t = t0ms + k * hopS * 1000;
     for (const n of sounding) midiOut.send([0x80, n, 0], t);
+    const pw = Math.max(0, Math.min(16383, Math.round(8192 + (fr.bend || 0) / 2 * 8192)));
+    if (pw !== lastPw) { midiOut.send([0xE0, pw & 127, pw >> 7], t); lastPw = pw; }
     const want = new Set(); fr.forEach(([b, a]) => { midiOut.send([0x90, LO + b, velOf(a)], t); want.add(LO + b); });
     sounding = want; });
   const end = t0ms + frames.length * hopS * 1000;
   for (const n of sounding) midiOut.send([0x80, n, 0], end);
+  midiOut.send([0xE0, 0, 64], end);
   return () => { midiOut.clear && midiOut.clear(); midiOut.send([0xB0, 123, 0]); };
 }
 function rawPlay(x, t0) { const buf = ac.createBuffer(1, x.length, SR); buf.copyToChannel(x, 0);
   const s = ac.createBufferSource(); s.buffer = buf; s.connect(ac.destination); s.start(t0); return () => s.stop(); }
-
 
 async function speak(mode, from) {
   stop(); stopped = false; $("stop").disabled = false;
@@ -203,7 +261,7 @@ async function speak(mode, from) {
     for (let si = 0; si < sents.length && !stopped; si++) {
       spans.forEach((e, j) => e.classList.toggle("on", j === si));
       const x = tts(sents[si]);
-      const frames = analyse(x, hopS, notes);
+      const frames = $("mode").value === "harm" ? analyseHarm(x, hopS, notes) : analyse(x, hopS, notes);
       const dur = mode === "raw" ? x.length / SR : frames.length * hopS;
       let cancel, clock;
       if (mode === "sine") { const t0 = ac.currentTime + 0.05; cancel = sineBank(frames, hopS, t0); clock = () => ac.currentTime - t0; }

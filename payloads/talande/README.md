@@ -42,7 +42,8 @@ exceed 330 KB xz.
 - **Läs (sinusbank)** plays in the browser. **Läs på FM-1** uses Web MIDI (Chrome/Edge, SysEx permission):
   it sends the pure-sine DX7 voice (`sine_vel.syx`, from synth `src/fm1/voices/sine_vel.json`) to
   channel 1, then plays the frames. **Rå röst** plays plain eSpeak.
-- Default voice: `sv+m1`, rate 120, pitch 35, word gap 3, 20 ms frames, 16 notes. With these settings
+- Default voice: `sv+m1`, rate 120, pitch 35, word gap 3, 20 ms frames, 16 notes, mode **övertoner**
+  (F0-locked harmonics + one pitch bend per frame; CASS-35: 7.4 % vs 19.1 % WER for the plain piano). With these settings
   KB-Whisper gets 7.4 % WER through the sine bank, against 32 % with the eSpeak defaults. See synth
   `speech/tape/live/README.md`.
 
