@@ -190,6 +190,7 @@ function analyseHarm(x, hopS, notes) {
       hs.push([b, a / top]);
     }
     hs.sort((p, q) => q[1] - p[1]);
+    { const seen = new Set(), u = []; for (const h of hs) if (!seen.has(h[0])) { seen.add(h[0]); u.push(h); } hs.splice(0, hs.length, ...u); }  // high harmonics can round to the same key: keep the strongest (a duplicate note-on hangs an FM-1 voice)
     const out = hs.slice(0, notes).filter(([, a]) => 20 * Math.log10(a + 1e-12) > -FLOOR);
     out.bend = bend; return out;
   });
@@ -251,7 +252,7 @@ async function speak(mode, from) {
   stop(); stopped = false; $("stop").disabled = false;
   if (from == null) from = +store.get("tk_pos_" + book) || 0;
   if (mode !== "midi") await audio();
-  const hopS = +$("hop").value / 1000, notes = +$("notes").value;
+  const hopS = +$("hop").value / 1000, notes = mode === "midi" ? Math.min(8, +$("notes").value) : +$("notes").value;  // FM-1: 8 voices per track (CASS-32)
   for (let pi = from; pi < paras.length && !stopped; pi++) {
     const p = paras[pi], text = LIB.books[book].paras[pi];
     paras.forEach(e => e.classList.remove("on")); p.classList.add("on");
@@ -288,7 +289,7 @@ $("midi").onclick = async () => {
     const outs = [...acc.outputs.values()]; midiOut = outs.find(o => /FM/i.test(o.name)) || outs[0];
     if (!midiOut) { status("Ingen MIDI-utgång hittades."); return; }
     midiOut.send(Uint8Array.from(atob("__SYX_B64__"), c => c.charCodeAt(0)));
-    midiOut.send([0xB0, 11, 127]);
+    midiOut.send([0xB0, 11, 127]); midiOut.send([0xB0, 91, 0]);  // full expression, reverb send off
     speak("midi");
   } catch (e) { status("MIDI-åtkomst nekades: " + e.message); }
 };
