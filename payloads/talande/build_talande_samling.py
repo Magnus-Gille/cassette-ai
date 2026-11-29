@@ -75,6 +75,9 @@ def main() -> None:
     ap.add_argument("--text", type=pathlib.Path, action="append",
                     help="plain UTF-8 text file, one work per file; first line = title (repeatable)")
     ap.add_argument("--lang", default="SV", help="keep corpus sections tagged [LANG] (default SV; '' = all)")
+    ap.add_argument("--works", action="append", default=[],
+                    help="keep only corpus works whose title contains this (case-insensitive; repeatable; "
+                         "the books are ordered as the --works are given)")
     ap.add_argument("--title", default="Den talande samlingen")
     ap.add_argument("--out", type=pathlib.Path, default=HERE / "dist" / "talande_samlingen.html")
     a = ap.parse_args()
@@ -85,6 +88,14 @@ def main() -> None:
             if a.lang and not label.startswith(f"[{a.lang}]"):
                 continue
             books.append(book_from_label(label, text))
+    if a.works:
+        picked = []
+        for w in a.works:
+            hits = [b for b in books if w.casefold() in b["title"].casefold()]
+            if len(hits) != 1:
+                sys.exit(f"--works {w!r} matches {len(hits)} corpus works: {[b['title'] for b in hits]}")
+            picked.append(hits[0])
+        books = picked
     for t in a.text or []:
         lines = t.read_text(encoding="utf-8").split("\n", 1)
         books.append({"title": lines[0].strip(), "author": "", "source": t.name,
