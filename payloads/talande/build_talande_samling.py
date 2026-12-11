@@ -11,6 +11,11 @@ _work/espeak_sv.js (~300 KB xz; eSpeak-ng GPL-3.0+, its source must ship with th
       --corpus ../built/corpus_lagerlof/corpus_lagerlof.txt.xz          # [SV] works by default
 
 Output: dist/talande_samlingen.html + a size/tape-time report (budget: one C90 side).
+
+Re-skin a previous build with the current player_template.html (e.g. after a player fix), keeping
+its exact engine and texts -- no corpus or synth checkout needed:
+
+  python3 build_talande_samling.py --reuse old/talande_samlingen.html
 """
 from __future__ import annotations
 
@@ -67,9 +72,24 @@ def xz(b: bytes) -> int:
     return len(lzma.compress(b, preset=9 | lzma.PRESET_EXTREME))
 
 
+LIB_OPEN = '<script id="library" type="application/json">'
+ENGINE_OPEN = "</script>\n<script>"
+ENGINE_CLOSE = '</script>\n<script>\n"use strict";'
+
+
+def split_build(html: str) -> tuple[dict, str]:
+    """A previous build -> (library dict, engine JS), via the template's fixed script tags."""
+    i = html.index(LIB_OPEN) + len(LIB_OPEN)
+    j = html.index(ENGINE_OPEN, i)
+    k = html.index(ENGINE_CLOSE, j)
+    return json.loads(html[i:j]), html[j + len(ENGINE_OPEN):k]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--engine", required=True, type=pathlib.Path, help="espeak_sv.js from synth live/build.sh")
+    ap.add_argument("--engine", type=pathlib.Path, help="espeak_sv.js from synth live/build.sh")
+    ap.add_argument("--reuse", type=pathlib.Path,
+                    help="previous build HTML: reuse its engine (unless --engine) and its books (prepended)")
     ap.add_argument("--corpus", type=pathlib.Path, action="append",
                     help="cassette-ai corpus .txt/.txt.xz (repeatable)")
     ap.add_argument("--text", type=pathlib.Path, action="append",
@@ -82,7 +102,14 @@ def main() -> None:
     ap.add_argument("--out", type=pathlib.Path, default=HERE / "dist" / "talande_samlingen.html")
     a = ap.parse_args()
 
-    books = []
+    books, engine_js = [], None
+    if a.reuse:
+        prev_lib, engine_js = split_build(a.reuse.read_text(encoding="utf-8"))
+        books = list(prev_lib["books"])
+    if a.engine:
+        engine_js = a.engine.read_text(encoding="utf-8")
+    if engine_js is None:
+        sys.exit("give --engine (or --reuse a previous build)")
     for c in a.corpus or []:
         for label, text in read_corpus(c):
             if a.lang and not label.startswith(f"[{a.lang}]"):
@@ -106,7 +133,6 @@ def main() -> None:
     lib = {"title": a.title, "books": books}
     lib_json = json.dumps(lib, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     tpl = (HERE / "player_template.html").read_text(encoding="utf-8")
-    engine_js = a.engine.read_text(encoding="utf-8")
     syx = base64.b64encode(SINE_VEL_SYX.read_bytes()).decode()
     html = (tpl.replace("Den talande samlingen", a.title)
                .replace("__SYX_B64__", syx)
