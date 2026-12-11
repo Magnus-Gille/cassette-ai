@@ -2,7 +2,7 @@
   "SR": 48000,
   "tape": "talande1",
   "tx_chirp0": 48000,
-  "tx_chirp1": 108411520,
+  "tx_chirp1": 108424064,
   "sounder_sections": [
     {
       "kind": "multitone",
@@ -190,15 +190,15 @@
       "projected_net_bps": 4910.294117647059,
       "effective_bps": null,
       "payload_sidecar": "talande_ship/talande1_r6.bin",
-      "payload_len": 1288104,
+      "payload_len": 1288292,
       "section_start": 1296000,
-      "section_end": 108392320,
+      "section_end": 108404864,
       "pack": {
         "algo": "lzma",
-        "orig_len": 4424424,
-        "packed_len": 1288104,
-        "sha256_orig": "0808d99423a051808eb82257b6ddd4ae7f4fee47e2a4bfd95cb000e12cb90224",
-        "sha256_packed": "6fed5faca16e543fc400cb785197c9f9ae34ab1d8ec045610939c04baac6c713"
+        "orig_len": 4424830,
+        "packed_len": 1288292,
+        "sha256_orig": "e606274b6879f6f45e01e9e51155c219bc0930b50a4c4a839fa86fc69ad4a7bb",
+        "sha256_packed": "7ef94eb654e4931d67e92820f05cdb3c253d47b44bc62ef8203a0143d2d209db"
       },
       "meta": {
         "rung": "talande1_r6",
@@ -208,10 +208,10 @@
         "rs_k": 159,
         "frame_bytes": 10200,
         "frame_bits": 81600,
-        "n_codewords": 8311,
+        "n_codewords": 8312,
         "n_frames": 208,
-        "stream_bits": 16954440,
-        "payload_len": 1321449
+        "stream_bits": 16956480,
+        "payload_len": 1321608
       },
       "frame_starts": [
         1296000,
@@ -461,7 +461,7 @@
       "crc_mode": "inband"
     }
   ],
-  "html_path": "/Users/magnus/repos/cassette-ai-talande/payloads/talande/dist/talande_samlingen.html",
-  "html_sha256": "0808d99423a051808eb82257b6ddd4ae7f4fee47e2a4bfd95cb000e12cb90224",
-  "wav_seconds": 2260.173333333333
+  "html_path": "/Users/magnus/repos/cassette-ai/payloads/talande/dist/talande_samlingen.html",
+  "html_sha256": "e606274b6879f6f45e01e9e51155c219bc0930b50a4c4a839fa86fc69ad4a7bb",
+  "wav_seconds": 2260.4346666666665
 }

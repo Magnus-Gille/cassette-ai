@@ -16,6 +16,9 @@ python3 payloads/talande/build_talande_samling.py \
     --engine ../synth/speech/tape/live/_work/espeak_sv.js \
     --corpus payloads/built/corpus_lagerlof/corpus_lagerlof.txt.xz
 #    (--text file.txt adds a plain-text work, first line = title; --lang '' keeps all languages)
+#    After a player fix: re-skin a previous build with the current template, same engine + texts,
+#    no corpus or synth checkout needed (the tracked talande1_r6.bin unpacks to the last build):
+#      python3 payloads/talande/build_talande_samling.py --reuse old/talande_samlingen.html
 
 # 3. tape master at the real-tape-proven r6 d2x rung (4910 bps) + blocking no-channel self-check
 python3 experiments/tape_v2/talande_ship/talande_master.py
